@@ -74,7 +74,7 @@ func (t *Transport) openInbox(parent context.Context, session string, receive fu
 	if session == "" || (receive == nil && parsed == nil) {
 		return nil, fmt.Errorf("kafka: invalid inbox")
 	}
-	route := courier.Route{Topic: t.opts.ReplyTopic, Partition: t.opts.ReplyPartitions[int(hash(session))%len(t.opts.ReplyPartitions)]}
+	route := courier.Route{Topic: t.opts.ReplyTopic, Partition: t.opts.ReplyPartitions[int(hash(session)%uint32(len(t.opts.ReplyPartitions)))]}
 	s, ctx, err := t.add(parent, route)
 	if err != nil {
 		return nil, err

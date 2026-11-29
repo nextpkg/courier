@@ -122,6 +122,7 @@ func (s *Server) Start(ctx context.Context) error {
 			for _, opened := range s.subs {
 				_ = opened.Close(cleanup)
 			}
+			s.subs = nil
 			return err
 		}
 		s.subs = append(s.subs, sub)
@@ -149,6 +150,7 @@ func (s *Server) Close(ctx context.Context) error {
 	s.closed = true
 	cancel := s.cancel
 	subs := append([]Subscription(nil), s.subs...)
+	s.subs = nil
 	s.mu.Unlock()
 	if cancel != nil {
 		defer cancel()
@@ -223,8 +225,11 @@ func (s *Server) envelopeHandler(service string, p thrift.TProcessor) EnvelopeHa
 		}
 		ctx, cancel := context.WithDeadline(parent, time.Unix(0, e.Deadline))
 		defer cancel()
-		if ctx.Err() != nil {
-			return fail("deadline", ctx.Err().Error())
+		if err := ctx.Err(); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) && parent.Err() == nil {
+				return fail("deadline", err.Error())
+			}
+			return nil, err
 		}
 		select {
 		case s.slots <- struct{}{}:
@@ -260,8 +265,11 @@ func (s *Server) envelopeHandler(service string, p thrift.TProcessor) EnvelopeHa
 		if in.Len() != 0 {
 			return fail("protocol", "trailing request bytes")
 		}
-		if ctx.Err() != nil {
-			return fail("deadline", ctx.Err().Error())
+		if err := ctx.Err(); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) && parent.Err() == nil {
+				return fail("deadline", err.Error())
+			}
+			return nil, err
 		}
 		if processErr != nil && obuf.Len() == 0 {
 			return fail("protocol", processErr.Error())

@@ -150,7 +150,7 @@ func readBatch(c *batchCursor, limit int, size func(*batchCursor) uint64, take f
 	return take(c, size(c), limit)
 }
 func takeBatch(c *batchCursor, n uint64, limit int) []byte {
-	if c.err == nil && n > uint64(limit) {
+	if c.err == nil && (limit < 0 || n > uint64(limit)) {
 		c.err = errFieldSize
 	}
 	return c.take(n, errFieldSize)

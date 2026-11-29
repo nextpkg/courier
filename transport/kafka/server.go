@@ -97,13 +97,14 @@ func (t *Transport) ListenServices(parent context.Context, handlers map[string]c
 	return all, nil
 }
 func (t *Transport) listenTopic(parent context.Context, topic string, handlers map[string]courier.Handler) (courier.Subscription, error) {
-	start, cancel := context.WithTimeout(parent, t.opts.StartupTimeout)
-	defer cancel()
-	if _, err := t.partitions(start, topic); err != nil {
-		return nil, err
-	}
 	s, ctx, err := t.add(parent, courier.Route{})
 	if err != nil {
+		return nil, err
+	}
+	start, cancel := context.WithTimeout(ctx, t.opts.StartupTimeout)
+	defer cancel()
+	if _, err := t.partitions(start, topic); err != nil {
+		s.finish()
 		return nil, err
 	}
 	ready := make(chan error, 1)
@@ -134,6 +135,11 @@ func (t *Transport) listenTopic(parent context.Context, topic string, handlers m
 	select {
 	case err := <-ready:
 		return s, err
+	case <-s.done:
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, courier.ErrClosed
 	case <-start.Done():
 		s.cancel()
 		stop, done := context.WithTimeout(context.Background(), t.opts.OperationTimeout)
@@ -380,6 +386,11 @@ func (t *Transport) handle(parent context.Context, handlers map[string]courier.H
 	// Let an already-produced response finish its bounded acknowledgement
 	// during listener shutdown, before the final contiguous commit.
 	err = t.publish(t.ctx, &kgo.Record{Topic: e.Reply.Topic, Partition: e.Reply.Partition, Key: []byte(e.Session), Value: out, Headers: replyHeaders(r.Headers)})
+	if errors.Is(err, kerr.MessageTooLarge) || errors.Is(err, kerr.RecordListTooLarge) {
+		t.discarded.Add(1)
+		t.opts.Logger.Warn("Kafka discarded oversized reply record", "topic", r.Topic, "partition", r.Partition, "offset", r.Offset, "error", err)
+		return nil
+	}
 	if err == nil {
 		t.responded.Add(1)
 	}

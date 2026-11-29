@@ -246,7 +246,13 @@ func (b *Bus) Listen(parent context.Context, service string, h courier.Handler) 
 					}
 					msg.Ack()
 					if ctx.Err() != nil {
-						continue
+						b.mu.Lock()
+						active := !b.closed && b.services[service] == p && p.refs > 0
+						b.mu.Unlock()
+						if active {
+							_ = p.g.Publish(service, message.NewMessage(msg.UUID, msg.Payload))
+						}
+						return
 					}
 					e, err := courier.DecodeEnvelope(msg.Payload, b.opts.MaxFrameBytes)
 					if err != nil {

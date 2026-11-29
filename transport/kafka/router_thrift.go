@@ -53,7 +53,7 @@ func newRPCPeer(r *replyRouter, ln net.Listener) *rpcPeer {
 }
 func (s *rpcPeer) wrap(c net.Conn) *rpcConn {
 	cfg := &thrift.TConfiguration{MaxFrameSize: int32(s.r.batchLimit() + 4096), MaxMessageSize: int32(s.r.batchLimit() + 4096)}
-	t := thrift.NewTFramedTransportConf(thrift.NewTSocketFromConnConf(c, cfg), cfg)
+	t := thrift.NewTFramedTransportConf(thrift.NewStreamTransportRW(c), cfg)
 	return &rpcConn{c, thrift.NewTBinaryProtocolConf(t, cfg)}
 }
 func (s *rpcPeer) track(c net.Conn) bool {
@@ -81,7 +81,13 @@ func (s *rpcPeer) serve(ln net.Listener) error {
 	for {
 		c, e := ln.Accept()
 		if e != nil {
-			return nil
+			s.mu.Lock()
+			closed := s.closed
+			s.mu.Unlock()
+			if closed {
+				return nil
+			}
+			return e
 		}
 		if !s.track(c) {
 			return nil
@@ -189,13 +195,15 @@ func (s *rpcPeer) forward(ctx context.Context, host, method string, route, body 
 	if d, yes := ctx.Deadline(); yes && d.Before(deadline) {
 		deadline = d
 	}
+	callCtx, callCancel := context.WithDeadline(ctx, deadline)
+	defer callCancel()
 	if err := c.SetDeadline(deadline); err != nil {
 		return nil, err
 	}
 	// A cancellation closes this connection; never return it to the pool until
 	// the cancellation callback has either stopped or finished.
 	stopped := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() { _ = c.Close(); close(stopped) })
+	stop := context.AfterFunc(callCtx, func() { _ = c.Close(); close(stopped) })
 	defer func() {
 		if !stop() {
 			ok = false
@@ -203,22 +211,22 @@ func (s *rpcPeer) forward(ctx context.Context, host, method string, route, body 
 		}
 	}()
 	p := c.p
-	if err = p.WriteMessageBegin(ctx, method, thrift.CALL, 1); err != nil {
+	if err = p.WriteMessageBegin(callCtx, method, thrift.CALL, 1); err != nil {
 		return nil, err
 	}
-	if err = writeForwardArgs(ctx, p, route, body); err != nil {
+	if err = writeForwardArgs(callCtx, p, route, body); err != nil {
 		return nil, err
 	}
-	if err = p.WriteMessageEnd(ctx); err != nil {
+	if err = p.WriteMessageEnd(callCtx); err != nil {
 		return nil, err
 	}
-	if err = p.Flush(ctx); err != nil {
+	if err = p.Flush(callCtx); err != nil {
 		return nil, err
 	}
-	result, err := readForwardResponse(ctx, p, method)
+	result, err := readForwardResponse(callCtx, p, method)
 	if err != nil {
 		return nil, err
 	}
-	ok = ctx.Err() == nil
+	ok = callCtx.Err() == nil
 	return result, nil
 }
