@@ -4,6 +4,7 @@ package nats
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -53,21 +54,7 @@ type subscription struct {
 func (s *subscription) Route() courier.Route  { return s.route }
 func (s *subscription) Done() <-chan struct{} { return s.done }
 func (s *subscription) stop()                 { s.once.Do(func() { s.cancel(); _ = s.sub.Unsubscribe() }) }
-func (s *subscription) Close(ctx context.Context) error {
-	select {
-	case <-s.done:
-		return s.finishErr
-	default:
-	}
-	if s.service {
-		s.drainOnce.Do(func() { s.drainErr = s.sub.Drain() })
-		if s.drainErr != nil {
-			s.stop()
-			return s.drainErr
-		}
-	} else {
-		s.stop()
-	}
+func (s *subscription) wait(ctx context.Context) error {
 	select {
 	case <-s.done:
 		return s.finishErr
@@ -75,6 +62,28 @@ func (s *subscription) Close(ctx context.Context) error {
 		s.stop()
 		return ctx.Err()
 	}
+}
+func (s *subscription) Close(ctx context.Context) error {
+	select {
+	case <-s.done:
+		return s.finishErr
+	default:
+	}
+	var drainErr error
+	if s.service {
+		s.drainOnce.Do(func() { s.drainErr = s.sub.Drain() })
+		drainErr = s.drainErr
+		if drainErr != nil {
+			s.stop()
+		}
+	} else {
+		s.stop()
+	}
+	waitErr := s.wait(ctx)
+	if drainErr != nil {
+		return errors.Join(drainErr, waitErr)
+	}
+	return waitErr
 }
 func (s *subscription) finished() {
 	s.stop()
@@ -250,7 +259,7 @@ func (t *Transport) Send(ctx context.Context, service string, reply courier.Rout
 	if err != nil {
 		return err
 	}
-	if e.Kind != "request" || e.Service != service || e.Reply != reply || !validSubject(reply.Topic) || reply.Partition != -1 {
+	if e.Kind != "request" || e.Service != service || e.Reply != reply || !validSubject(reply.Topic) || !validToken(e.ID) || reply.Partition != -1 {
 		return fmt.Errorf("nats: invalid request route")
 	}
 	key := reply.Topic + "." + e.ID
@@ -371,12 +380,23 @@ func (t *Transport) Close(ctx context.Context) error {
 	for _, key := range keys {
 		t.forget(key)
 	}
+	var err error
 	for _, s := range subs {
-		if err := s.Close(ctx); err != nil {
-			return err
+		err = errors.Join(err, s.wait(ctx))
+	}
+	return err
+}
+
+func validToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r <= ' ' || r == '.' || r == '*' || r == '>' {
+			return false
 		}
 	}
-	return nil
+	return true
 }
 
 type Stats struct{ Subscriptions, Pending int }

@@ -3,6 +3,7 @@ package courier
 import (
 	"context"
 	"fmt"
+	"math"
 	"reflect"
 	"sync"
 
@@ -59,7 +60,11 @@ func binaryProtocol(data []byte, max int) (*limitedBuffer, *thrift.TBinaryProtoc
 	}
 	b.Reset()
 	b.limit = max
-	b.config = thrift.TConfiguration{MaxMessageSize: int32(max), MaxFrameSize: int32(max)}
+	thriftMax := int32(math.MaxInt32)
+	if max < math.MaxInt32 {
+		thriftMax = int32(max)
+	}
+	b.config = thrift.TConfiguration{MaxMessageSize: thriftMax, MaxFrameSize: thriftMax}
 	if b.protocol == nil {
 		b.protocol = thrift.NewTBinaryProtocolConf(b, &b.config)
 	}

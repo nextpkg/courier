@@ -184,7 +184,7 @@ func generate(data []byte, core string) ([]byte, error) {
 	qualifiers := map[string]bool{}
 	ast.Inspect(fragment, func(n ast.Node) bool {
 		if s, ok := n.(*ast.SelectorExpr); ok {
-			if id, ok := s.X.(*ast.Ident); ok {
+			if id, ok := s.X.(*ast.Ident); ok && id.Obj == nil {
 				qualifiers[id.Name] = true
 			}
 		}
@@ -245,15 +245,7 @@ func method(service string, fn *ast.FuncDecl) (string, error) {
 		valueType = render(fn.Type.Results.List[0].Type)
 		resultSig = render(fn.Type.Results)
 	}
-	// FieldList printing alone omits parentheses. Render a FuncType instead.
-	signature := render(&ast.FuncType{Params: fn.Type.Params})
-	params := strings.TrimPrefix(signature, "func")
-	if !isVoid {
-		resultSig = strings.TrimPrefix(render(&ast.FuncType{Params: &ast.FieldList{}, Results: fn.Type.Results}), "func()")
-	}
-	ctxName := render(call.Args[0])
-	recv := "_courierClient"
-	used := map[string]bool{}
+	used := map[string]bool{"courier": true, "context": true, "fmt": true}
 	ast.Inspect(fn, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok {
 			used[id.Name] = true
@@ -267,7 +259,59 @@ func method(service string, fn *ast.FuncDecl) (string, error) {
 		used[name] = true
 		return name
 	}
-	recv = fresh(recv)
+	// Rename any parameter that shadows reserved generated imports (e.g. "courier", "fmt").
+	renamed := map[string]string{}
+	for _, field := range fn.Type.Params.List {
+		for _, n := range field.Names {
+			if n.Name == "courier" || n.Name == "fmt" {
+				next := fresh(n.Name + "_")
+				renamed[n.Name] = next
+				n.Name = next
+			}
+		}
+	}
+	if len(renamed) > 0 {
+		renameIdent := func(root ast.Node) {
+			ast.Inspect(root, func(n ast.Node) bool {
+				switch node := n.(type) {
+				case *ast.SelectorExpr:
+					if id, ok := node.X.(*ast.Ident); ok {
+						if next, hit := renamed[id.Name]; hit {
+							id.Name = next
+						}
+					}
+					return false
+				case *ast.KeyValueExpr:
+					// Do not rename struct field keys; only inspect Value.
+					ast.Inspect(node.Value, func(sub ast.Node) bool {
+						if id, ok := sub.(*ast.Ident); ok {
+							if next, hit := renamed[id.Name]; hit {
+								id.Name = next
+							}
+						}
+						return true
+					})
+					return false
+				case *ast.Ident:
+					if next, hit := renamed[node.Name]; hit {
+						node.Name = next
+					}
+				}
+				return true
+			})
+		}
+		for _, s := range fn.Body.List {
+			renameIdent(s)
+		}
+	}
+	// FieldList printing alone omits parentheses. Render a FuncType instead.
+	signature := render(&ast.FuncType{Params: fn.Type.Params})
+	params := strings.TrimPrefix(signature, "func")
+	if !isVoid {
+		resultSig = strings.TrimPrefix(render(&ast.FuncType{Params: &ast.FieldList{}, Results: fn.Type.Results}), "func()")
+	}
+	ctxName := render(call.Args[0])
+	recv := fresh("_courierClient")
 	futureName, errorName, zeroName := fresh("f"), fresh("err"), fresh("zero")
 	if index+3 >= len(fn.Body.List) {
 		return fail("missing result unwrapping")

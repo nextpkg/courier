@@ -244,7 +244,7 @@ func (o Options) base() []kgo.Opt {
 		out = append(out, kgo.WithHooks(o.Hooks...))
 	}
 	fetchBytes := min(4*o.MaxFrameBytes, 24<<20)
-	return append(out, kgo.SeedBrokers(o.Brokers...), kgo.ClientID(o.ClientID), kgo.MetadataMinAge(o.MetadataMinAge), kgo.RequestTimeoutOverhead(o.OperationTimeout), kgo.BrokerMaxReadBytes(int32(32<<20)), kgo.FetchMaxBytes(int32(fetchBytes)), kgo.FetchMaxPartitionBytes(int32(o.MaxFrameBytes+1024)), kgo.FetchMaxWait(25*time.Millisecond), kgo.MaxConcurrentFetches(1), kgo.MaxDecompressBatchBytes(max(4*o.MaxFrameBytes, 4<<20)))
+	return append(out, kgo.SeedBrokers(o.Brokers...), kgo.ClientID(o.ClientID), kgo.MetadataMinAge(o.MetadataMinAge), kgo.RequestTimeoutOverhead(o.OperationTimeout), kgo.BrokerMaxReadBytes(int32(32<<20)), kgo.FetchMaxBytes(int32(fetchBytes)), kgo.FetchMaxPartitionBytes(int32(o.MaxFrameBytes+2048)), kgo.FetchMaxWait(25*time.Millisecond), kgo.MaxConcurrentFetches(1), kgo.MaxDecompressBatchBytes(max(4*o.MaxFrameBytes, 4<<20)))
 }
 
 // New validates the shared reply topic. ctx bounds startup, not transport life.
@@ -255,7 +255,7 @@ func New(ctx context.Context, opts Options) (*Transport, error) {
 	}
 	pc := o.base()
 	pc = append(pc, kgo.ProducerLinger(0))
-	pc = append(pc, kgo.RecordPartitioner(partitioner{}), kgo.RequiredAcks(kgo.AllISRAcks()), kgo.MaxBufferedRecords(o.PublishBuffers), kgo.MaxBufferedBytes(o.PublishBuffers*(o.MaxFrameBytes+512)), kgo.ProducerBatchMaxBytes(int32(o.MaxFrameBytes+1024)), kgo.RecordDeliveryTimeout(o.OperationTimeout))
+	pc = append(pc, kgo.RecordPartitioner(partitioner{}), kgo.RequiredAcks(kgo.AllISRAcks()), kgo.MaxBufferedRecords(o.PublishBuffers), kgo.MaxBufferedBytes(o.PublishBuffers*(o.MaxFrameBytes+2048)), kgo.ProducerBatchMaxBytes(int32(o.MaxFrameBytes+2048)), kgo.RecordDeliveryTimeout(o.OperationTimeout))
 	p, err := kgo.NewClient(pc...)
 	if err != nil {
 		return nil, err
@@ -595,7 +595,7 @@ func (t *Transport) requestRoute(ctx context.Context, e *courier.Envelope) (stri
 		if err != nil {
 			return "", err
 		}
-		e.Reply.Partition = parts[int(hash(e.ID))%len(parts)]
+		e.Reply.Partition = parts[int(hash(e.ID)%uint32(len(parts)))]
 	}
 	return topic, nil
 }
