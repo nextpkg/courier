@@ -189,7 +189,7 @@ func runHAProcessScaling(t *testing.T, prefix string, newTransport func() courie
 	successes, failures := 0, 0
 	seen := map[int64]int{}
 	longest := time.Duration(0)
-	for worker := 0; worker < 4; worker++ {
+	for worker := range 4 {
 		wg.Add(1)
 		go func(worker int) {
 			defer wg.Done()
@@ -221,7 +221,7 @@ func runHAProcessScaling(t *testing.T, prefix string, newTransport func() courie
 		testcheck.WaitFor(t, 15*time.Second, func() bool { mu.Lock(); defer mu.Unlock(); return seen[pid] >= 4 }, "instance did not serve calls")
 	}
 	awaitPID(int64(first.cmd.Process.Pid))
-	for round := 0; round < 2; round++ {
+	for range 2 {
 		second := startHAProcess(t, prefix, dir, "server", "")
 		awaitPID(int64(second.cmd.Process.Pid))
 		first.stop(t, false)
@@ -352,11 +352,11 @@ func runHABoundedPressureRecovery(t *testing.T, newTransport func() courier.Tran
 	require.NoError(t, err)
 
 	defer testcheck.Close(t, c)
-	for round := 0; round < 3; round++ {
+	for round := range 3 {
 		var futures []*courier.Future[*demo.Item]
 		var ids []string
 		rejected := 0
-		for i := 0; i < 256; i++ {
+		for i := range 256 {
 			f, err := api.GetAsync(context.Background(), fmt.Sprintf("pressure-%d-%d", round, i), 300)
 			if errors.Is(err, courier.ErrOverloaded) {
 				rejected++
@@ -449,7 +449,7 @@ func TestNATSHAClientCrash(t *testing.T) {
 	c := testutil.Client(t, natsFactory(natsURL(t), prefix)(t))
 	api := demo.NewOrdersAsyncClient(c)
 	close(release)
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		id := fmt.Sprint("new-client-", i)
 		v, err := api.Get(context.Background(), id, 0)
 		if err != nil || v == nil || v.ID != id {

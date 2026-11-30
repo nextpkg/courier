@@ -180,7 +180,7 @@ func TestNATSCrossProcess(t *testing.T) {
 		}
 	}
 	var clients []*courier.Client
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		c, err := courier.NewClient(ctx, natsFactory(url, prefix)(t), courier.ClientOptions{MaxInFlight: 256})
 		require.NoError(t, err)
 
@@ -188,7 +188,7 @@ func TestNATSCrossProcess(t *testing.T) {
 		t.Cleanup(func() { _ = c.Close(context.Background()) })
 	}
 	var wg sync.WaitGroup
-	for i := 0; i < 80; i++ {
+	for i := range 80 {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -270,7 +270,7 @@ func TestNATSRepeatedLifecycle(t *testing.T) {
 
 	defer conn.Close()
 	baseline := runtime.NumGoroutine()
-	for i := 0; i < 30; i++ {
+	for range 30 {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		tr, err := transport.New(conn, transport.Options{Prefix: "courier.lifecycle"})
 		require.NoError(t, err)

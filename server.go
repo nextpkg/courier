@@ -158,8 +158,7 @@ func (s *Server) Close(ctx context.Context) error {
 	var wg sync.WaitGroup
 	results := make(chan error, len(subs))
 	for _, sub := range subs {
-		wg.Add(1)
-		go func() { defer wg.Done(); results <- sub.Close(ctx) }()
+		wg.Go(func() { results <- sub.Close(ctx) })
 	}
 	wg.Wait()
 	close(results)

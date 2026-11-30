@@ -13,10 +13,7 @@ type loadHistogram struct {
 
 func newLoadHistogram() *loadHistogram { return &loadHistogram{bins: make([]uint64, 600001)} }
 func (h *loadHistogram) add(ms float64) {
-	i := int(ms * 10)
-	if i < 0 {
-		i = 0
-	}
+	i := max(int(ms*10), 0)
 	if i >= len(h.bins)-1 {
 		i = len(h.bins) - 1
 		h.overflow++
@@ -49,7 +46,7 @@ func TestLoadHistogramBounds(t *testing.T) {
 	if h.count != 4 || h.overflow != 1 || h.percentile(.5) != 1.3 || h.percentile(1) != 60000 {
 		t.Fatal("incorrect histogram")
 	}
-	for i := 0; i < 100000; i++ {
+	for range 100000 {
 		h.add(1)
 	}
 	if len(h.bins) != 600001 {

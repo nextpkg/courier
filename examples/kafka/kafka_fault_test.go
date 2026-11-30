@@ -236,7 +236,7 @@ func TestKafkaProducerBackpressure(t *testing.T) {
 	startGoroutines := runtime.NumGoroutine()
 	network.Cut()
 	var calls []*courier.Future[*demo.Item]
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		f, err := api.GetAsync(context.Background(), fmt.Sprint(i), 0)
 		require.NoError(t, err)
 

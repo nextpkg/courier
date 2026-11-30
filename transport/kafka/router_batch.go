@@ -47,8 +47,7 @@ func (r *replyRouter) enqueueForward(ctx context.Context, endpoint string, insta
 		}
 	}
 	if !running {
-		r.batchWG.Add(1)
-		go func() { defer r.batchWG.Done(); r.drainForward(endpoint) }()
+		r.batchWG.Go(func() { r.drainForward(endpoint) })
 	}
 	r.batchMu.Unlock()
 	select {

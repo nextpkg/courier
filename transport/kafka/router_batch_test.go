@@ -85,7 +85,7 @@ func TestBatchPerItemResultsAndReplay(t *testing.T) {
 	defer srv.Close()
 	r.client = srv.Client()
 	messages := []wire.BatchMessage{{Instance: route.Instance, Expires: route.Expires, Data: body}, {Instance: "old", Expires: route.Expires, Data: body}, {Instance: "", Expires: route.Expires, Data: body}}
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		statuses := r.sendBatch(srv.URL, messages)
 		if len(statuses) != 3 || statuses[0] != 204 || statuses[1] != 409 || statuses[2] != 400 {
 			t.Fatalf("statuses: %v", statuses)

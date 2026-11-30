@@ -73,7 +73,7 @@ func runLoadCurve(t *testing.T) {
 		t.Fatal("core concurrency, publish buffers and in-flight limit must be positive")
 	}
 	var levels []int
-	for _, value := range strings.Split(*loadConcurrency, ",") {
+	for value := range strings.SplitSeq(*loadConcurrency, ",") {
 		n, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil || n < 1 {
 			t.Fatalf("invalid concurrency %q", value)
@@ -146,7 +146,7 @@ func runLoadCurve(t *testing.T) {
 		shared = newTransport(false)
 	}
 
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		tr := shared
 		if tr == nil {
 			tr = newTransport(false)
@@ -196,7 +196,7 @@ func runLoadCurve(t *testing.T) {
 			}
 			start := time.Now()
 			until := start.Add(*loadDuration)
-			for worker := 0; worker < concurrency; worker++ {
+			for worker := range concurrency {
 				wg.Add(1)
 				go func(worker int) {
 					defer wg.Done()

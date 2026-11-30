@@ -33,7 +33,7 @@ func TestCanceledListenerNacksInsteadOfDroppingSharedPipeRequests(t *testing.T) 
 	defer func() { _ = inbox.Close(context.Background()) }()
 
 	const total = 20
-	for i := 0; i < total; i++ {
+	for i := range total {
 		if i == 5 {
 			go func() { _ = sub1.Close(context.Background()) }()
 		}

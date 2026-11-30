@@ -20,7 +20,7 @@ func TestCompactReplyValidationAndDedupOwnership(t *testing.T) {
 	require.NoError(t, err)
 
 	defer func() { _ = inbox.Close(context.Background()) }()
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		m := wire.ReceivedBatchMessage{Instance: []byte(f.Instance), Expires: f.Expires, Data: bytes.Clone(b)}
 		if status := r.deliverCompact(m); status != 204 {
 			t.Fatal(status)

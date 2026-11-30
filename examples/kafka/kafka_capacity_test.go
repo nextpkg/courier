@@ -30,7 +30,7 @@ func TestKafkaSharedReplyReadAmplification(t *testing.T) {
 			testutil.Server(t, kafkatest.NewTransport(t, opts), &handlers.Orders{})
 			var ts []*transport.Transport
 			var cs []*courier.Client
-			for i := 0; i < sessions; i++ {
+			for range sessions {
 				tr := kafkatest.NewTransport(t, opts)
 				ts = append(ts, tr)
 				cs = append(cs, testutil.Client(t, tr))
@@ -41,7 +41,7 @@ func TestKafkaSharedReplyReadAmplification(t *testing.T) {
 			latencies := make([]float64, count)
 			var completed sync.WaitGroup
 			begin := time.Now()
-			for i := 0; i < count; i++ {
+			for i := range count {
 				starts = append(starts, time.Now())
 				f, err := demo.NewOrdersAsyncClient(cs[i%sessions]).GetAsync(context.Background(), fmt.Sprint(i), 0)
 				if err != nil {
@@ -92,7 +92,7 @@ func TestKafkaRepeatedLifecycle(t *testing.T) {
 	_, opts := kafkatest.NewEnv(t, 1)
 	testutil.Server(t, kafkatest.NewTransport(t, opts), &handlers.Orders{})
 	baseline := runtime.NumGoroutine()
-	for i := 0; i < 12; i++ {
+	for range 12 {
 		tr, err := transport.New(context.Background(), opts)
 		require.NoError(t, err)
 

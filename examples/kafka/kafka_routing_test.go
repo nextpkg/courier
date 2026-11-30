@@ -49,12 +49,12 @@ func TestKafkaMethodEvolutionAndFixedTopicCount(t *testing.T) {
 	// Replace the two-method processor with its regenerated three-method version.
 	testutil.Server(t, tr, &handlers.Orders{})
 	testutil.Server(t, kafkatest.NewTransport(t, opts), &handlers.Orders{})
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		next := testutil.Client(t, kafkatest.NewTransport(t, opts))
 		a := demo.NewOrdersAsyncClient(next)
 		require.NoError(t, a.Ping(context.Background()))
 
-		for j := 0; j < 5; j++ {
+		for j := range 5 {
 			if _, err := a.Get(context.Background(), fmt.Sprint(i, j), 0); err != nil {
 				t.Fatal(err)
 			}
@@ -127,7 +127,7 @@ func TestKafkaCommitOrderAndRebalance(t *testing.T) {
 	if a.Stats().GroupRevocations+b.Stats().GroupRevocations == 0 {
 		t.Fatal("test did not observe actual partition revocation")
 	}
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		id := fmt.Sprintf("post-rebalance-%d", i)
 		if _, err = api.Get(context.Background(), id, 0); err != nil {
 			t.Fatal(err)
@@ -154,7 +154,7 @@ func TestKafkaSharedTopicRequiresCompleteHandlers(t *testing.T) {
 		"partial shared-topic consumer accepted")
 
 	_ = incomplete.Close(context.Background())
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		s, _ := courier.NewServer(tr, courier.ServerOptions{})
 		_ = demo.RegisterOrders(s, &handlers.Orders{})
 		_ = demo.RegisterInventory(s, &handlers.Inventory{})
@@ -163,7 +163,7 @@ func TestKafkaSharedTopicRequiresCompleteHandlers(t *testing.T) {
 		t.Cleanup(func() { _ = s.Close(context.Background()) })
 	}
 	c := testutil.Client(t, kafkatest.NewTransport(t, opts))
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		v, err := demo.NewOrdersAsyncClient(c).Get(context.Background(), "A", 0)
 		if err != nil || v.Source != "Orders" {
 			t.Fatal(v, err)

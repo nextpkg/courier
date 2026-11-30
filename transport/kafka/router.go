@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -108,15 +109,13 @@ func (t *Transport) metadataTTL() time.Duration {
 	return 30 * time.Second
 }
 func (t *Transport) validateLiveReply(ctx context.Context, route courier.Route) error {
-	for attempt := 0; attempt < 2; attempt++ {
+	for range 2 {
 		ps, err := t.partitions(ctx, route.Topic)
 		if err != nil {
 			return err
 		}
-		for _, p := range ps {
-			if p == route.Partition {
-				return nil
-			}
+		if slices.Contains(ps, route.Partition) {
+			return nil
 		}
 		t.mu.Lock()
 		delete(t.topics, route.Topic)
@@ -240,8 +239,8 @@ func (r *replyRouter) serve(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	hdr := req.Header.Get("X-Courier-Route")
-	if strings.HasPrefix(hdr, "base64:") {
-		raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(hdr, "base64:"))
+	if after, ok := strings.CutPrefix(hdr, "base64:"); ok {
+		raw, err := base64.StdEncoding.DecodeString(after)
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return

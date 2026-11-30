@@ -46,7 +46,7 @@ func TestReplyViewValidationAndOwnership(t *testing.T) {
 	for _, e := range []*RPCError{nil, {}, {Code: "deadline", Message: "中文"}} {
 		b := replyViewFixture(t, e)
 		checkReplyView(t, bytes.Clone(b))
-		for n := 0; n < len(b); n++ {
+		for n := range b {
 			checkReplyView(t, bytes.Clone(b[:n]))
 		}
 		checkReplyView(t, append(bytes.Clone(b), 0))

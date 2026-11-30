@@ -15,7 +15,7 @@ func TestCodecPoolOutputOwnershipAndLimits(t *testing.T) {
 	require.NoError(t, err)
 
 	saved := bytes.Clone(first)
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		if _, err := encodeCall(ctx, "another", &unit{}, 1024); err != nil {
 			t.Fatal(err)
 		}
