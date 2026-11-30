@@ -92,8 +92,10 @@ func (s *rpcPeer) serve(ln net.Listener) error {
 		if !s.track(c) {
 			return nil
 		}
-		s.wg.Add(1)
-		go func() { defer s.wg.Done(); defer s.drop(c); s.handle(s.wrap(c)) }()
+		s.wg.Go(func() {
+			defer s.drop(c)
+			s.handle(s.wrap(c))
+		})
 	}
 }
 func (s *rpcPeer) handle(c *rpcConn) {

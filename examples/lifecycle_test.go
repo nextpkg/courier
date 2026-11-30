@@ -17,7 +17,7 @@ import (
 
 func TestMemoryRepeatedLifecycle(t *testing.T) {
 	baseline := runtime.NumGoroutine()
-	for i := 0; i < 30; i++ {
+	for range 30 {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		b, err := memory.New(memory.Options{})
 		require.NoError(t, err)

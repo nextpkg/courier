@@ -9,11 +9,11 @@ import (
 
 func TestBatchBufferConcurrentOwnership(t *testing.T) {
 	var wg sync.WaitGroup
-	for worker := 0; worker < 16; worker++ {
+	for worker := range 16 {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			for i := 0; i < 100; i++ {
+			for i := range 100 {
 				msg := []BatchMessage{{Instance: fmt.Sprintf("instance-%d-%d", id, i), Expires: 123, Data: bytes.Repeat([]byte{byte(id)}, 4096)}}
 				expected := EncodeBatch(msg)
 				first := BorrowBatch(msg)

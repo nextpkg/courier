@@ -16,7 +16,7 @@ import (
 func TestRPCPoolsBoundFailedDestinations(t *testing.T) {
 	r, _, _ := routerFixture(t)
 	peer, _, _ := startTestRPCPeer(t, r)
-	for i := 0; i < maxRPCPools+100; i++ {
+	for i := range maxRPCPools + 100 {
 		_, err := peer.forward(context.Background(), fmt.Sprintf("127.0.0.1:%d", 65536+i), "Forward", nil, nil, 1024)
 		require.Error(t, err)
 	}

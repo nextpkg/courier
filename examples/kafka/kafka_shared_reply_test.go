@@ -24,7 +24,7 @@ func TestKafkaSharedReplyReader(t *testing.T) {
 	defer cancel()
 	var inboxes []courier.Inbox
 	got := make(chan string, 64)
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		session := fmt.Sprint(i)
 		inbox, err := tr.OpenInbox(ctx, session, func(data []byte) {
 			e, err := courier.DecodeEnvelope(data, courier.DefaultMaxFrameBytes)
@@ -52,11 +52,11 @@ func TestKafkaSharedReplyReader(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		publish(fmt.Sprint(i%3), fmt.Sprint(i))
 	}
 	seen := map[string]bool{}
-	for i := 0; i < 30; i++ {
+	for range 30 {
 		select {
 		case id := <-got:
 			if seen[id] {

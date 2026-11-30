@@ -13,7 +13,7 @@ import (
 
 func TestRouteIdentityOwnershipAndBound(t *testing.T) {
 	r, base, _ := routerFixture(t)
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		want := base
 		want.ID = fmt.Sprint(i)
 		want.Expires += int64(i)
@@ -32,7 +32,7 @@ func TestRouteIdentityOwnershipAndBound(t *testing.T) {
 	if table := r.identities.Load(); table == nil || len(*table) != 1 {
 		t.Fatal("ID or expiry changed the stable cache key")
 	}
-	for i := 0; i < maxRouteIdentities*3; i++ {
+	for i := range maxRouteIdentities * 3 {
 		want := base
 		want.Session = fmt.Sprintf("session-%d", i)
 		wire, _ := codec.EncodeRoute(want)
@@ -61,11 +61,11 @@ func TestRouteIdentityOwnershipAndBound(t *testing.T) {
 func TestRouteIdentityConcurrentReadersAndMisses(t *testing.T) {
 	r, base, _ := routerFixture(t)
 	var wg sync.WaitGroup
-	for n := 0; n < 16; n++ {
+	for n := range 16 {
 		wg.Add(1)
 		go func(n int) {
 			defer wg.Done()
-			for i := 0; i < 100; i++ {
+			for i := range 100 {
 				want := base
 				want.Session = fmt.Sprintf("s-%d", n)
 				want.ID = fmt.Sprintf("%d-%d", n, i)

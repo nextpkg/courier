@@ -82,7 +82,7 @@ func TestBoundedBackpressureAndBusShutdown(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	overloaded := false
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		err = b.Send(ctx, "service", courier.Route{}, data)
 		if errors.Is(err, courier.ErrOverloaded) {
 			overloaded = true
@@ -111,7 +111,7 @@ func TestBusIsolationAndRapidResubscribe(t *testing.T) {
 	b, _ := New(Options{})
 	defer testcheck.Close(t, a)
 	defer testcheck.Close(t, b)
-	for i := 0; i < 30; i++ {
+	for range 30 {
 		sub, err := a.Listen(ctx, "service", func(context.Context, []byte) ([]byte, error) { return nil, nil })
 		require.NoError(t, err)
 

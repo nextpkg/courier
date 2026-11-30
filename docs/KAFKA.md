@@ -8,7 +8,7 @@
 
 ## 部署模型
 
-下图为默认直读模式；消费组回复网关见后文 Embedded reply routing。
+下图为默认直读模式；消费组回复网关见后文 [嵌入式回复路由](#嵌入式回复路由)。
 
 客户端通过服务名调用，不指定服务实例；同服务的多个副本加入同一消费组，由 Kafka 分区分配决定接收请求的副本，分区内的 worker 可并发执行，因此不保证业务完成顺序。
 
@@ -142,136 +142,58 @@ Metadata 已报告 Leader 不代表该分区立即可接受 Produce；新建 top
 
 `ReplyRouterOptions.ForwardProtocol` 接受 `"http"`（默认）或 `"thrift"`。HTTP 路径支持所配置的 TLS；Thrift 是可信内部网络的明文 framed TCP，要求 http 形式的实例地址和 AllowInsecureHTTP，不能同时配置 TLS。生产适配器不读取 REPLY_MODE；该变量仅由负载/集成测试映射到显式选项。
 
-## Embedded reply routing
+## 嵌入式回复路由
 
-`Options.ReplyRouter` enables consumer-group reply routing without a registry or
-an additional broker. All client transports for a routed reply topic must use
-one group. Use a **separate reply topic** from direct
-manual-partition inboxes: mixing the two modes can discard unroutable replies or
-restore read amplification. Existing direct-reader behavior remains the default.
+`Options.ReplyRouter` 启用基于消费组的嵌入式回复路由，无需额外注册中心或独立 Broker。共享同一路由回复 topic 的所有客户端 Transport 必须使用同一个消费组。请为路由模式配置**独立于直读手动分区模式的回复 topic**：混用两种模式可能导致无法路由的回复被丢弃，或重新引入读取放大。默认仍为直读模式。
 
 ```go
-opts.DynamicReplyPartitions = true // also set on server-only transports
+opts.DynamicReplyPartitions = true // 仅作服务端的 Transport 也需启用
 opts.ReplyRouter = &kafka.ReplyRouterOptions{
     ListenAddress: "0.0.0.0:8443",
     AdvertiseURL:  "https://instance-specific-host:8443",
     Group:         "courier-reply-router",
-    ServerTLS:     serverTLS,    // certificate for this instance-specific hostname
-    ClientTLS:     clientTLS,    // trust configuration for peer certificates
+    ServerTLS:     serverTLS,    // 本实例专属主机名证书
+    ClientTLS:     clientTLS,    // 校验对端证书的信任配置
 }
 ```
 
-Each advertised endpoint must identify one directly reachable instance, not a
-load-balanced service address. `AllowInsecureHTTP` explicitly permits HTTP for
-trusted private networks/tests. This router targets trusted enterprise-internal
-services and does not authenticate routing metadata or forwarding bodies with HMAC.
-Kafka writers, router endpoints and participating services must belong to that
-trusted deployment. TLS configuration remains available for the HTTP path;
-the Thrift TCP adapter does not implement TLS/mTLS.
-Redirects and environment HTTP proxies are not used. Port zero is supported for
-local tests; `ReplyEndpoint()` returns the selected endpoint. Server-only
-transports do not need a listener: leave `ReplyRouter` nil and enable
-`DynamicReplyPartitions`.
+每个通告地址（`AdvertiseURL`）必须指向单个可直接访问的进程实例，不能填经过负载均衡的 Service 地址。`AllowInsecureHTTP` 可在可信内网或测试环境中显式允许明文 HTTP。该路由器面向可信企业内网服务，不对路由元数据或转发请求体做应用层 HMAC；Kafka 写入方、路由器端点和参与服务须属于同一可信部署域。HTTP 转发路径支持配置 TLS/mTLS；Thrift TCP 转发路径不实现 TLS/mTLS。转发不跟随 HTTP 重定向，也不读取环境变量代理。本地测试支持监听端口 `0`，可通过 `ReplyEndpoint()` 获取实际监听地址。仅作服务端的 Transport 无需启动监听，保持 `ReplyRouter` 为 `nil` 并开启 `DynamicReplyPartitions` 即可。
 
-Binary reply routing metadata uses format version 1.
+二进制回复路由元数据采用 v1 格式。
 
 ```mermaid
 flowchart LR
-    S[RPC server] --> K[Shared reply topic: 1 to N partitions]
-    K --> G[One consumer group embedded in client processes]
-    G -->|local delivery or HTTP forwarding| O[Origin process and session]
-    O --> C[Pending RPC]
+    S[RPC 服务端] --> K[共享回复 topic：1 至 N 分区]
+    K --> G[嵌入客户端进程的共享消费组]
+    G -->|本地交付或网络转发| O[发起请求的实例与 session]
+    O --> C[在途 RPC]
 ```
 
-Requests carry routing metadata in Kafka headers, including an instance
-nonce, session, request ID, partition, and expiry. The Kafka server adapter copies
-this metadata to the response; upgrade that adapter too. The consumer validates
-metadata, delivers locally or forwards over reused HTTP connections, and commits
-only contiguous completed offsets. Replies are acknowledged after the target
-callback returns, not merely after queuing a network write. The core Client
-removes completed pending calls; the router additionally suppresses the last
-`DedupEntries` IDs per inbox (default 4096). This bounded cache is not durable
-exactly-once delivery: replay outside the cache is possible, and a restarted
-origin has already lost its pending calls.
+请求在 Kafka Header 中携带路由元数据（含实例 nonce、session、请求 ID、分区与过期时间）。Kafka 服务端适配器会把该元数据复制到响应中（部署时需同步升级服务端适配器）。消费组校验元数据后执行本地交付，或通过复用长连接转发到目标实例，并仅提交已完成的连续 offset 前缀。回复在目标回调返回后才算确认，而不仅是排入网络写缓冲。核心 Client 会移除已完成的 pending 调用；路由器还会按收件箱抑制最近 `DedupEntries` 个重复 ID（默认 4096）。该有界去重表不是持久化恰好一次交付：超出缓存窗口仍可能重放，重启后的源实例也已丢失旧 pending 状态。
 
-A restarted process receives a fresh nonce even if its address/session is reused.
-It rejects old-instance deliveries; forwarding peers cache that terminal result
-in a bounded cache. Missing sessions and expired replies are terminal too.
-Unreachable peers and transient HTTP failures retry until the route deadline,
-bounded by `MaxReplyAge` (default 30s, at most `ProcessingTimeout`). A forwarding
-process stopping before delivery completes leaves the offset uncommitted for
-another group member. Expiry is deliberately terminal and permits the offset to
-advance; it does not report successful delivery to the RPC caller.
+重启后的进程即使复用原地址或 session 也会生成新的 nonce，从而拒绝发往旧实例的回复；转发端会在有界缓存中记住该终态结果。缺失 session 与已过期回复同样视为终态。不可达对端与瞬时转发失败会在路由截止时间内重试，受 `MaxReplyAge` 约束（默认 30s，不超过 `ProcessingTimeout`）。转发进程在交付完成前退出时，offset 保持未提交并由同组其他成员接手。过期属于主动终态，允许 offset 前进，但不向 RPC 调用方报告成功。
 
-The existing `Workers` and `Window` bound concurrent forwarding and fetched
-records. HTTP handlers also bound concurrent deliveries. Dedup caches are bounded
-per inbox, idle pooled connections are bounded globally, and stale-instance
-entries are bounded to 1024. A slow/unreachable destination can still delay a
-partition's contiguous commit and fill the shared window, delaying other assigned
-partitions until expiry. Choose deadlines
-and limits for the workload; optional forwarding batches are described below.
-Callbacks must remain short and must not synchronously close their own inbox.
+现有的 `Workers` 与 `Window` 同时限制并发转发数和在途拉取记录数，HTTP 服务端 handler 也限制并发交付数。去重缓存按收件箱有界，全局空闲连接池有界，过期实例缓存上限 1024。慢目标或不可达目标仍可能拖慢对应分区的连续提交并占满共享窗口，在过期前影响同消费组分配的其他分区，应结合业务设定合理的超时与并发上限。回调须尽快返回，不得在回调内同步关闭自身收件箱。
 
-In routed mode new requests hash their request ID over live partition metadata,
-refreshed every second; existing requests retain their original reply partition.
-Consumers subscribe by topic, discover added partitions and rebalance, starting
-uncommitted partitions at the beginning so discovery does not skip new replies.
-`MaxTopicPartitions` still bounds accepted growth. Expansion is eventual, not an
-instant cutover; producer metadata convergence can cause a bounded retry and
-request re-execution, consistent with the existing at-least-once server contract.
-Kafka topic provisioning/partition increases remain deployment operations.
+路由模式下，新请求按请求 ID 对实时分区元数据取哈希（每秒刷新一次），已发请求保持原回复分区。消费者按 topic 订阅，自动发现扩容的新分区并重平衡，未提交的新分区从起始位置消费以避免漏读新回复。`MaxTopicPartitions` 仍限制可接受的最大分区数。扩容属于最终生效而非瞬时切换，producer 元数据收敛期间可能产生有限重试与请求重执行，符合框架的至少一次服务端契约。topic 创建与分区扩容仍属于部署运维操作。
 
-For graceful process shutdown call `Client.Drain(ctx)` on every owned client
-before `Transport.Close(ctx)`. Drain rejects new calls and waits for admitted
-calls; its deadline aborts remaining calls. Keep the transport and forwarding
-endpoint running until draining completes. Unexpected process death cannot
-recover the origin's in-memory pending calls. Business retries still require
-idempotency.
+优雅停机时，应先对所有自持 Client 调用 `Client.Drain(ctx)`，再调用 `Transport.Close(ctx)`。`Drain` 拒绝新调用并等待已准入调用完成，超时则中止剩余调用；排空期间须保持 Transport 和转发端点运行。进程异常崩溃无法恢复内存中的 pending 调用，业务重试仍须保证幂等。
 
-`Stats().ReplyRecords` counts Kafka reads at the group consumer, while
-`ReplyMatched` counts deliveries at the destination. `RouterStats()` exposes
-completed forwards, expired replies, suppressed duplicates, stale-instance
-replies and retries. Sum across processes to assess read amplification; recovery
-replays can legitimately exceed one read per reply. Throughput, CPU and memory
-benefits depend on whether avoided reads outweigh forwarding costs.
-## Ready-only reply forwarding batches
+`Stats().ReplyRecords` 统计消费组从 Kafka 读取的回复数，`ReplyMatched` 统计目标端实际匹配交付数；`RouterStats()` 暴露完成转发数、过期数、去重抑制数、过期实例回复数和重试次数。按全集群进程求和即可评估读取放大；故障恢复重放时读放大可能合理大于 1。吞吐、CPU 与内存净收益取决于节省的重复读取是否大于转发开销。
 
-`ReplyRouterOptions.BatchSize` optionally enables forwarding batches (2–32;
-zero keeps single-reply HTTP requests). Enable it only after all receiving peers
-support `/courier/replies`; there is no automatic fallback to an older receiver.
-Setting it back to zero restores single-reply forwarding without changing topics.
+## 就绪回复批转发
 
-The first ready reply starts immediately. Replies queued for the same endpoint
-while a request is in flight are sent together next, without a batching timer.
-Each endpoint has one active sender by default, or at most two with BatchConcurrency=2; consumer workers bound queued messages.
-A batch is limited by both message count and the aggregate frame-byte budget.
-Slow destinations can still occupy the shared consumer window; this option does
-not provide per-destination fairness.
+`ReplyRouterOptions.BatchSize` 可选开启批转发（范围 2–32；为 0 时保持单条转发）。仅在所有接收端均支持 `/courier/replies` 后再启用，无旧版本自动回退；改回 0 可恢复单条转发且无需变更 topic。
 
-The receiver returns a status for every reply. Successful deliveries, stale
-instances, expiry and malformed messages retain the single-reply semantics;
-network failures retry within each reply's lifetime. A lost batch response may
-cause replay, so inbox deduplication remains necessary. The existing contiguous
-completion window controls Kafka commits; sending a batch is not itself an ACK.
-`RouterStats.HTTPRequests` and `HTTPMessages` count remote attempts, including
-retries, and expose the observed messages-per-request ratio.
+队列中首条就绪回复会立即发出，不设等待定时器；在途转发期间到达同一目标的回复则聚合成下一批。默认每目标 1 个活跃发送者，设置 `BatchConcurrency=2` 时最多 2 批在飞；消费者 worker 约束排队消息总量。单批同时受消息条数与总帧字节预算限制。慢目标仍可能占用共享消费窗口，该选项不提供按目标公平调度。
 
+接收端为批内每条回复返回独立状态。成功交付、过期实例、超时与格式错误沿用单条转发语义；网络故障在单条回复有效期内重试。丢失批响应可能触发重放，因此收件箱去重仍然必需。Kafka offset 提交仍由连续完成窗口控制，发出批次本身不等于确认。`RouterStats.HTTPRequests` 和 `HTTPMessages` 统计远程尝试次数（含重试），可用于观测实际每批消息密度。
 
-### Bounded overlapping reply batches
+### 有界双批并行转发
 
-For a dedicated client transport, the tested high-throughput configuration uses
-`Options.Workers = 128` and `ReplyRouterOptions{BatchSize: 32, BatchConcurrency: 2}`.
-Keep server-side worker tuning independent. `BatchConcurrency` accepts 0/1 for
-serial sending (default) or 2 for at most two batches in flight per endpoint.
-It applies only when BatchSize > 1.
+面向高吞吐专用客户端 Transport，已测配置为 `Options.Workers = 128` 配合 `ReplyRouterOptions{BatchSize: 32, BatchConcurrency: 2}`（服务端 worker 独立调优）。`BatchConcurrency` 取 `0`/`1` 表示串行发送（默认），取 `2` 表示每个目标最多两批在飞，仅在 `BatchSize > 1` 时生效。
 
-One coordinator removes messages from each endpoint queue. A second send starts
-only when at least BatchSize items are waiting; byte limits and cancellation can
-reduce the actual batch. With no active send, a partial batch starts immediately.
-Results may arrive out of order and are returned through each item's own done
-channel; the existing contiguous completion window still controls Kafka commits.
-The coordinator remains tracked until all sends finish, including cancelled
-waiters. No linger timer or unbounded send queue is introduced.
+每个目标队列由单一协调者统一出队：无在途批次时，不足整批也立即发出以控延迟；已有一批在飞时，需队列积满 `BatchSize` 条才启动第二批（受字节上限与取消约束可能缩减实际批大小）。两批结果可乱序返回并各自通知对应的 `done` 通道；Kafka 提交仍由连续完成窗口把关。协调者会跟踪所有在途发送直至结束（含已取消等待方），不引入 linger 定时器或无界发送队列。
 
 ## 对象复用与关闭
 

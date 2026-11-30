@@ -92,7 +92,7 @@ Thrift 的分层职责见 [官方 Concepts](https://thrift.apache.org/docs/conce
 
 请求和回复使用不同 Watermill 实例，避免阻塞发布持有订阅读锁时与新订阅的写锁形成锁等待环。发布只从固定 worker 池发起，限制底层 SDK 创建发布协程的数量；handler worker 先确认接收，再执行业务并独立发布回复。
 
-无服务返回 `ErrNoResponders`，队列满返回 `ErrOverloaded`；取消订阅或关闭时，已经进入发送队列的消息仍可能被丢弃。
+无服务返回 `ErrNoResponders`，队列满返回 `ErrOverloaded`；某副本取消订阅时，若其刚从共享通道取出消息，会直接 `Nack` 交由同服务的剩余副本继续处理；当全部订阅退出或关闭 `Bus` 时，已进入发送队列的消息仍可能被丢弃。
 
 ### Core NATS
 

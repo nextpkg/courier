@@ -210,7 +210,7 @@ func (w *window) committed(counts map[int32]int) int {
 	total := 0
 	for p, n := range counts {
 		es := w.partitions[p]
-		for i := 0; i < n; i++ {
+		for i := range n {
 			es[i] = nil
 		}
 		es = es[n:]
@@ -247,9 +247,7 @@ func (t *Transport) consumeGroup(parent context.Context, topic, group string, ha
 	results := make(chan completion, t.opts.Window)
 	var workers sync.WaitGroup
 	for i := 0; i < t.opts.Workers; i++ {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 			for {
 				select {
 				case <-ctx.Done():
@@ -262,7 +260,7 @@ func (t *Transport) consumeGroup(parent context.Context, topic, group string, ha
 					results <- completion{e, err}
 				}
 			}
-		}()
+		})
 	}
 	w := newWindow()
 	defer func() {

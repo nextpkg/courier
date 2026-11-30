@@ -51,11 +51,11 @@ func TestForwardItemPoolCancellationIsolation(t *testing.T) {
 func TestForwardItemPoolConcurrentCompletion(t *testing.T) {
 	pool := newForwardItemPool(8)
 	var workers, senders sync.WaitGroup
-	for n := 0; n < 16; n++ {
+	for n := range 16 {
 		workers.Add(1)
 		go func(n int) {
 			defer workers.Done()
-			for i := 0; i < 100; i++ {
+			for i := range 100 {
 				item := pool.acquire(context.Background(), wire.BatchMessage{Data: []byte{byte(n)}})
 				senders.Add(1)
 				if i%2 == 0 {

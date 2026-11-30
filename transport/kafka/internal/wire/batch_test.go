@@ -4,7 +4,7 @@ import "testing"
 
 func TestBinaryBatchRejectsMalformedFrames(t *testing.T) {
 	good := EncodeBatch([]BatchMessage{{"instance", 123, []byte("body")}})
-	for i := 0; i < len(good); i++ {
+	for i := range good {
 		if _, err := DecodeBatch(good[:i], 1024); err == nil {
 			t.Fatalf("accepted truncated byte %d", i)
 		}

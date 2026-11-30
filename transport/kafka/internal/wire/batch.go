@@ -78,7 +78,7 @@ func DecodeBatch(b []byte, max int) ([]ReceivedBatchMessage, error) {
 	}
 	out := make([]ReceivedBatchMessage, 0, n)
 	c := batchCursor{data: b}
-	for i := 0; i < n; i++ {
+	for range n {
 		h := c.blob(MaxRouteBytes)
 		expires := c.expiry()
 		d := c.blob(max)

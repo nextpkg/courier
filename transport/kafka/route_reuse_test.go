@@ -17,7 +17,7 @@ func TestRouteFieldOrderAndOwnership(t *testing.T) {
 	require.NoError(t, err)
 
 	got := bytes.Clone(old)
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		other := f
 		other.ID = "different"
 		if _, err := wire.EncodeRoute(other); err != nil {

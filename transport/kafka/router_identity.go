@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"net/url"
 
 	"github.com/apache/thrift/lib/go/thrift"
@@ -40,9 +41,7 @@ func (r *replyRouter) routeIdentity(prefix, endpoint, instance, session []byte) 
 	}
 	next := make(routeIdentityTable)
 	if current != nil && len(*current) < maxRouteIdentities {
-		for key, value := range *current {
-			next[key] = value
-		}
+		maps.Copy(next, *current)
 	}
 	next[string(prefix)] = value
 	r.identities.Store(&next)

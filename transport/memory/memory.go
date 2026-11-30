@@ -168,9 +168,7 @@ func (b *Bus) OpenInbox(parent context.Context, session string, receive func([]b
 	s := &subscription{cancel: cancel, done: make(chan struct{}), route: courier.Route{Topic: topic, Partition: -1}, g: g}
 	s.cleanup = func() { b.mu.Lock(); delete(b.inboxes, topic); b.mu.Unlock(); stopBus(); _ = g.Close() }
 	b.inboxes[topic] = s
-	b.wg.Add(1)
-	go func() {
-		defer b.wg.Done()
+	b.wg.Go(func() {
 		defer close(s.done)
 		defer s.stop()
 		for {
@@ -185,7 +183,7 @@ func (b *Bus) OpenInbox(parent context.Context, session string, receive func([]b
 				msg.Ack()
 			}
 		}
-	}()
+	})
 	return s, nil
 }
 func (b *Bus) Listen(parent context.Context, service string, h courier.Handler) (courier.Subscription, error) {
@@ -233,9 +231,7 @@ func (b *Bus) Listen(parent context.Context, service string, h courier.Handler) 
 	}
 	var workers sync.WaitGroup
 	for i := 0; i < b.opts.HandlerWorkers; i++ {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 			for {
 				select {
 				case <-ctx.Done():
@@ -244,16 +240,11 @@ func (b *Bus) Listen(parent context.Context, service string, h courier.Handler) 
 					if !ok {
 						return
 					}
-					msg.Ack()
 					if ctx.Err() != nil {
-						b.mu.Lock()
-						active := !b.closed && b.services[service] == p && p.refs > 0
-						b.mu.Unlock()
-						if active {
-							_ = p.g.Publish(service, message.NewMessage(msg.UUID, msg.Payload))
-						}
+						msg.Nack()
 						return
 					}
+					msg.Ack()
 					e, err := courier.DecodeEnvelope(msg.Payload, b.opts.MaxFrameBytes)
 					if err != nil {
 						continue
@@ -270,10 +261,13 @@ func (b *Bus) Listen(parent context.Context, service string, h courier.Handler) 
 					}
 				}
 			}
-		}()
+		})
 	}
-	b.wg.Add(1)
-	go func() { defer b.wg.Done(); workers.Wait(); s.stop(); close(s.done) }()
+	b.wg.Go(func() {
+		workers.Wait()
+		s.stop()
+		close(s.done)
+	})
 	return s, nil
 }
 

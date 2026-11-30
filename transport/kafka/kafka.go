@@ -10,7 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"sort"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -383,7 +383,7 @@ func (t *Transport) partitions(ctx context.Context, topic string) ([]int32, erro
 	if len(parts) == 0 || len(parts) > t.opts.MaxTopicPartitions {
 		return nil, fmt.Errorf("kafka: topic %s violates partition budget", topic)
 	}
-	sort.Slice(parts, func(i, j int) bool { return parts[i] < parts[j] })
+	slices.Sort(parts)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.closed {
@@ -495,12 +495,7 @@ func (t *Transport) validReply(r courier.Route) bool {
 	if t.opts.DynamicReplyPartitions || t.opts.ReplyRouter != nil {
 		return r.Partition >= 0 && int(r.Partition) < t.opts.MaxTopicPartitions
 	}
-	for _, p := range t.opts.ReplyPartitions {
-		if r.Partition == p {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(t.opts.ReplyPartitions, r.Partition)
 }
 func (t *Transport) add(parent context.Context, route courier.Route) (*subscription, context.Context, error) {
 	t.mu.Lock()
@@ -573,8 +568,7 @@ func (t *Transport) Stats() Stats {
 }
 
 func fatalFetch(err error) bool {
-	var broker *kerr.Error
-	if errors.As(err, &broker) {
+	if broker, ok := errors.AsType[*kerr.Error](err); ok {
 		return !broker.Retriable
 	}
 	var network net.Error

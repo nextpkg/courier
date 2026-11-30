@@ -126,7 +126,7 @@ func validSubject(s string) bool {
 	if s == "" || strings.ContainsAny(s, " *>\t\r\n") {
 		return false
 	}
-	for _, p := range strings.Split(s, ".") {
+	for p := range strings.SplitSeq(s, ".") {
 		if p == "" {
 			return false
 		}
@@ -321,9 +321,7 @@ func (t *Transport) Listen(parent context.Context, service string, h courier.Han
 	}
 	var wg sync.WaitGroup
 	for i := 0; i < t.opts.Workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for {
 				m, err := sub.NextMsgWithContext(ctx)
 				if err != nil {
@@ -349,7 +347,7 @@ func (t *Transport) Listen(parent context.Context, service string, h courier.Han
 					t.opts.Logger.Warn("NATS response publish failed", "service", service, "error", err)
 				}
 			}
-		}()
+		})
 	}
 	go func() {
 		wg.Wait()

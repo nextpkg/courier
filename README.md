@@ -8,7 +8,7 @@ Courier 根据 Thrift 接口生成强类型客户端，通过消息系统传递�
 
 - **适合**：Go 服务之间需要通过 NATS 或 Kafka 完成请求—回复调用，并希望使用生成的强类型客户端；也可用内存传输做本地开发和测试。
 - **调用方式**：直接调用 `client.Get(ctx, ...)` 等待结果；需要与其他工作并行时，可使用异步方法。
-- **环境要求**：Go 1.26+；接入业务接口需安装 Thrift 0.25.0 编译器；跨进程运行需自行准备和配置 NATS 或 Kafka。
+- **环境要求**：Go 1.27.4+；接入业务接口需安装 Thrift 0.25.0 编译器；跨进程运行需自行准备和配置 NATS 或 Kafka。
 - **关键限制**：只支持一次请求对应一个最终结果，不支持流式 RPC，也不提供持久化任务状态或跨客户端重启的结果恢复；不保证业务恰好执行一次，有副作用的方法需要实现幂等。
 
 如果只需要直接网络 RPC、无需经过消息系统，Courier 会增加 Broker 的部署和运维成本；它也不替代业务事件订阅或持久化任务队列。
@@ -31,7 +31,7 @@ Thrift 定义接口并编解码参数和结果，Courier 用请求标识匹配�
 
 ## 快速开始
 
-准备 Go **1.26 或以上**和 Git，执行：
+准备 Go **1.27.4 或以上**和 Git，执行：
 
 ```sh
 git clone https://github.com/nextpkg/courier.git
@@ -65,7 +65,7 @@ result, err := client.Get(ctx, "order-42", 0)
 
 ## 技术手册
 
-手册对应当前检出版本；接入教程固定使用已发布的 `v1.0.0`，仅主分支提供的功能在对应手册中单独标明。
+手册对应当前检出版本；接入教程固定使用已发布版本（核心 `v1.0.2`，各传输适配器 `v1.0.1`），仅主分支提供的功能在对应手册中单独标明。
 
 | 主题 | 文档 |
 | --- | --- |
@@ -79,23 +79,13 @@ result, err := client.Get(ctx, "order-42", 0)
 | 测试分层、运行命令与故障验证 | [测试说明](docs/TESTING.md) |
 | 优化历程、性能图表与测量条件 | [性能优化记录](docs/benchmarks/README.md) |
 
-## Lint
+## 代码检查与 Lint
 
-Install [golangci-lint v2.15.0](https://github.com/golangci/golangci-lint/releases/tag/v2.15.0)
-(built with Go 1.27 or newer), then run `make install-hooks` once per checkout.
-The pre-commit hook runs `make check` before every commit and blocks commits on
-formatting, import or lint errors. Existing hooks are left untouched; if you
-already have a hook, add `make check` to it. Git hooks are local and can be
-bypassed, so CI also runs `make check` for every pull request and main push.
+安装 [golangci-lint v2.15.0](https://github.com/golangci/golangci-lint/releases/tag/v2.15.0)（需使用 Go 1.27 及以上版本构建），然后在仓库根目录执行一次 `make install-hooks` 安装提交前检查钩子。`pre-commit` 钩子会在每次提交前运行 `make check`，遇到格式、导入顺序或 lint 错误时阻止提交；如仓库已存在 `pre-commit` 钩子，脚本不会覆盖它，请手动将 `make check` 加入其中。CI 同样会对每个 PR 和 `main` 分支推送运行 `make check`。
 
-Run `make fmt` to apply gofmt, goimports and gci, then stage the changes again.
-Imports are grouped as standard library, third-party packages and Courier packages.
-`make fmt-check` checks formatting without changing files; `make lint` runs
-only lint; `make check` runs both checks.
-Set `GOLANGCI_LINT` to use a binary outside PATH; the entry point checks its version.
-It checks the root, memory, NATS, Kafka and examples
-modules, including tests, first with default tags and then with `integration`.
-Lint analyzes integration code without running it or starting brokers.
-The baseline checks errors, vet diagnostics, ineffective assignments, static
-correctness and simplifications, unused code, and testify usage. Generated code
-is excluded only when it has a standard Go generated-code marker.
+- `make fmt`：运行 `gofmt`、`goimports` 和 `gci`（导入按标准库、第三方包、Courier 内部包分组），修改后重新暂存。
+- `make fmt-check`：仅检查格式与导入顺序，不改动文件。
+- `make lint`：仅运行静态检查；`make check` 同时运行格式检查与静态检查。
+- 如二进制不在 `PATH` 中，可通过 `GOLANGCI_LINT=/path/to/golangci-lint make check` 指定路径，入口脚本会校验版本号。
+
+检查范围覆盖核心、`transport/memory`、`transport/nats`、`transport/kafka` 与 `examples` 全部模块及测试文件，先以默认构建标签运行，再以 `--build-tags integration` 运行（仅做静态分析，不启动 Broker）。检查规则涵盖错误处理、`go vet`、无效赋值、`staticcheck`、未使用代码与 `testify` 用法；仅带有标准 Go 生成标记的生成代码会被豁免。

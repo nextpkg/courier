@@ -27,7 +27,7 @@ func TestBinaryEnvelopeRoundTrip(t *testing.T) {
 			if err != nil || !bytes.Equal(b, again) {
 				t.Fatal("response encoding format lost")
 			}
-			for n := 0; n < len(b); n++ {
+			for n := range b {
 				if _, err := DecodeEnvelope(b[:n], 4096); err == nil {
 					t.Fatalf("truncated input accepted at %d", n)
 				}

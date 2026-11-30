@@ -40,14 +40,12 @@ func TestRouterIdentityDedupAndClose(t *testing.T) {
 	require.NoError(t, err)
 
 	var wg sync.WaitGroup
-	for i := 0; i < 20; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 20 {
+		wg.Go(func() {
 			if r.deliver(f, b) != 204 {
 				t.Error("delivery failed")
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if count != 1 || r.duplicate.Load() != 19 {

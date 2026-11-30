@@ -46,7 +46,7 @@ func TestNATSDrainClose(t *testing.T) {
 			c := testutil.Client(t, factory(t))
 			api := demo.NewOrdersAsyncClient(c)
 			var calls []*courier.Future[*demo.Item]
-			for i := 0; i < 40; i++ {
+			for i := range 40 {
 				f, err := api.GetAsync(context.Background(), fmt.Sprint(i), 0)
 				if err != nil {
 					t.Fatal(err)
@@ -86,7 +86,7 @@ func TestNATSDrainClose(t *testing.T) {
 				t.Fatalf("close returned before held handlers completed: %v", err)
 			case <-time.After(50 * time.Millisecond):
 			}
-			for i := 0; i < 40; i++ {
+			for range 40 {
 				h.release <- struct{}{}
 			}
 			if err := <-closed; err != nil {

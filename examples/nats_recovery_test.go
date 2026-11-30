@@ -112,8 +112,7 @@ func TestNATSDisconnectReconnect(t *testing.T) {
 	absentCtx, absentCancel := context.WithTimeout(context.Background(), time.Second)
 	defer absentCancel()
 	_, err = api.Get(absentCtx, "offline", 0)
-	var te *courier.TransportError
-	if !errors.As(err, &te) {
+	if _, ok := errors.AsType[*courier.TransportError](err); !ok {
 		t.Fatalf("offline send=%v", err)
 	}
 	start()

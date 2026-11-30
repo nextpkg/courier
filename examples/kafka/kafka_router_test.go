@@ -80,7 +80,7 @@ func testKafkaRouterLifecycle(t *testing.T, batchSize int) {
 	peers := []*kafka.Transport{}
 	ins := []courier.Inbox{}
 	got := make(chan string, 200)
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		tr := kafkatest.NewTransport(t, routerOptions(opts))
 		peers = append(peers, tr)
 		session := fmt.Sprint("s", i)
@@ -108,7 +108,7 @@ func testKafkaRouterLifecycle(t *testing.T, batchSize int) {
 	receive := func(n int) {
 		t.Logf("await %d replies", n)
 		seen := map[string]bool{}
-		for j := 0; j < n; j++ {
+		for range n {
 			select {
 			case id := <-got:
 				if seen[id] {
@@ -129,7 +129,7 @@ func testKafkaRouterLifecycle(t *testing.T, batchSize int) {
 		}
 		return true
 	})
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		send(i%3, fmt.Sprint(i))
 	}
 	receive(30)
@@ -161,7 +161,7 @@ func testKafkaRouterLifecycle(t *testing.T, batchSize int) {
 		}
 	}
 	time.Sleep(1500 * time.Millisecond)
-	for i := 0; i < 60; i++ {
+	for i := range 60 {
 		send(i%3, fmt.Sprint("expanded-", i))
 	}
 	receive(60)
@@ -175,7 +175,7 @@ func testKafkaRouterLifecycle(t *testing.T, batchSize int) {
 	sent := make(chan struct{})
 	go func() {
 		defer close(sent)
-		for i := 0; i < 90; i++ {
+		for i := range 90 {
 			send(0, fmt.Sprint("rebalance-", i))
 		}
 	}()

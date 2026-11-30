@@ -129,7 +129,7 @@ func TestKafkaCrossProcess(t *testing.T) {
 	}
 	var clients []*courier.Client
 	var orders []*demo.OrdersAsyncClient
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		api, conn, err := demo.DialOrders(ctx, kafkatest.NewTransport(t, opts), courier.ClientOptions{MaxInFlight: 512, DefaultTimeout: 8 * time.Second})
 		require.NoError(t, err)
 
@@ -148,7 +148,7 @@ func TestKafkaCrossProcess(t *testing.T) {
 	var mu sync.Mutex
 	used := map[string]map[int64]bool{"Orders": {}, "Inventory": {}}
 	var wg sync.WaitGroup
-	for i := 0; i < 240; i++ {
+	for i := range 240 {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()

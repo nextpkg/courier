@@ -218,7 +218,7 @@ func TestConcurrentCloseAndCompletion(t *testing.T) {
 	f := &fakeTransport{}
 	c := newTestClient(t, f, ClientOptions{})
 	var calls []*Call
-	for i := 0; i < 24; i++ {
+	for range 24 {
 		x, err := c.Submit(context.Background(), "A", "Get", &unit{})
 		require.NoError(t, err)
 

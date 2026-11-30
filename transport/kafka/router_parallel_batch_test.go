@@ -63,7 +63,7 @@ func TestParallelBatchOverlapAndCancellation(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	later := make(chan int, 2)
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		go func() { later <- r.enqueueForward(ctx, srv.URL, "instance", 1, nil) }()
 	}
 	select {
@@ -74,7 +74,7 @@ func TestParallelBatchOverlapAndCancellation(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("second full batch waited for first")
 	}
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		select {
 		case status := <-later:
 			if status != 204 {

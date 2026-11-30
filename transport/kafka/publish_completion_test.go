@@ -65,11 +65,11 @@ func TestPublishCompletionCallbackBeforeWaiter(t *testing.T) {
 func TestPublishCompletionConcurrentCancellation(t *testing.T) {
 	pool := newPublishCompletionPool(8)
 	var workers, callbacks sync.WaitGroup
-	for n := 0; n < 16; n++ {
+	for n := range 16 {
 		workers.Add(1)
 		go func(n int) {
 			defer workers.Done()
-			for i := 0; i < 100; i++ {
+			for i := range 100 {
 				c := pool.acquire()
 				callbacks.Add(1)
 				if (i+n)%2 == 0 {

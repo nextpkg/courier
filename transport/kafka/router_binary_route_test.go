@@ -28,7 +28,7 @@ func TestBinaryRouteValidation(t *testing.T) {
 			t.Fatal("empty request ID accepted")
 		}
 		{
-			for n := 0; n < len(b); n++ {
+			for n := range b {
 				if _, err := r.decodeRoute(b[:n]); err == nil {
 					t.Fatalf("truncation accepted %d", n)
 				}

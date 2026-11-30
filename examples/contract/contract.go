@@ -83,13 +83,13 @@ func (h *heldOrders) Get(ctx context.Context, id string, delay int32) (*demo.Ite
 func Run(t *testing.T, f Factory) {
 	t.Run("ServicesMethodsReplicasClients", func(t *testing.T) {
 		r := &handlers.Recorder{}
-		for i := 0; i < 2; i++ {
+		for range 2 {
 			server(t, f, true, r, 128)
 			server(t, f, false, r, 128)
 		}
 		clients := []*courier.Client{client(t, f, 512), client(t, f, 512), client(t, f, 512)}
 		var wg sync.WaitGroup
-		for i := 0; i < 120; i++ {
+		for i := range 120 {
 			wg.Add(1)
 			go func(i int) {
 				defer wg.Done()
@@ -161,15 +161,13 @@ func Run(t *testing.T, f Factory) {
 			t.Fatalf("wait=%v", err)
 		}
 		var wg sync.WaitGroup
-		for i := 0; i < 8; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+		for range 8 {
+			wg.Go(func() {
 				v, err := slow.Await(context.Background())
 				if err != nil || v.ID != "slow" {
 					t.Errorf("future poisoned: %v %v", v, err)
 				}
-			}()
+			})
 		}
 		wg.Wait()
 	})

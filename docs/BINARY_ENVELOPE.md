@@ -1,33 +1,37 @@
-# Binary message encoding
+# 二进制消息编码规范
 
-Courier messages use a single binary encoding. `EncodeEnvelope` writes Thrift binary framing and `DecodeEnvelope` rejects non-binary input. There is no JSON message fallback or `Options.BinaryEnvelope` switch; Kafka, NATS and memory transports carry the same envelope bytes.
+Courier 消息统一采用单一二进制编码：`EncodeEnvelope` 写入 Thrift 二进制帧，`DecodeEnvelope` 拒绝非二进制输入。框架不提供 JSON 消息回退或 `Options.BinaryEnvelope` 开关；Kafka、NATS 与内存传输均承载相同的二进制信封字节。
 
-Envelope framing is `80 43 52 01`, followed by the TBinaryProtocol struct in `envelope.thrift`. Reply routes use `80 52 54 01` and `transport/kafka/internal/wire/route.thrift`. Known fields have strict types; missing/duplicate fields, truncated/trailing data and size violations are rejected. Unknown Thrift fields are skipped for schema evolution. Requests reserve space for a bounded binary error response before admission, and raw incoming records are checked against the same budget.
+## 帧头与字段校验
 
-Business payloads remain complete Thrift messages. Routes contain endpoint, instance, session, request ID, topic, partition and expiry, without HMAC. HTTP single-message headers base64-wrap binary route bytes. Both HTTP and Thrift batch forwarding use the same compact binary list: uint32 count, then for each reply uint32 instance length, instance bytes, int64 expiry, uint32 envelope length and envelope bytes. Statuses remain a uint32 list; HTTP responses use application/octet-stream. JSON remains only in diagnostic reports, not the RPC message path.
+信封帧头为 `80 43 52 01`，随后是 `envelope.thrift` 定义的 TBinaryProtocol 结构体；回复路由帧头为 `80 52 54 01`，对应 `transport/kafka/internal/wire/route.thrift`。已知字段执行严格类型检查，拒绝缺失字段、重复字段、截断数据、尾随字节以及超长载荷；未知 Thrift 字段按协议跳过，以保留 schema 演进能力。请求在准入前会预留有界错误回复预算，服务端对入站原始记录执行相同预算检查。
 
-`RequestPreparer.PrepareRequest` resolves destination/reply partition and encodes once before admission. The prepared value owns its bytes. Parsed service/inbox interfaces reuse validated envelopes while retaining limits and correlation checks.
+业务载荷仍为完整 Thrift 消息。路由信息包含 `Endpoint`、`Instance`、`Session`、请求 `ID`、`Topic`、`Partition` 与 `Expires`，不包含 HMAC。HTTP 单条转发在请求头中以 base64 封装二进制路由字节；HTTP 与 Thrift 批转发共用同一紧凑二进制列表格式：`uint32` 数量，随后每条依次为 `uint32` 实例长度、实例字节、`int64` 过期时间、`uint32` 信封长度与信封字节。状态列表为 `uint32` 数组；HTTP 响应使用 `application/octet-stream`。JSON 仅用于诊断报告，不进入 RPC 消息路径。
 
-Codec pools retain buffers up to 64 KiB (route buffers up to 4 KiB); outputs and decoded strings/payloads own their storage. Thrift batch encoding uses exclusively borrowed buffers, returned after synchronous forwarding and cancellation cleanup. Oversized buffers are discarded on release; sync.Pool may discard entries during GC and does not impose a process-wide memory limit. HTTP request bodies retain independently allocated bytes because net/http may close bodies asynchronously.
+`RequestPreparer.PrepareRequest` 在准入前解析目标/回复分区并完成一次编码，产出值独立拥有字节所有权。已解析的服务/收件箱接口复用校验后的信封，同时保留长度限制与关联检查。
 
-Both formats define the first-release wire format. JSON message producers are unsupported; use the binary encoder consistently across callers, services and routers. No live deployment migration is performed by this change.
+## 缓冲池与所有权边界
 
-Canonical route frames (fields 1–7 in writer order, with no extra fields) use a checked cursor over the original bytes. Reordered or extended frames use the full Thrift decoder. Both paths retain size, type, required-field, endpoint and correlation checks.
+编解码缓冲池保留不超过 64 KiB 的信封缓冲（路由缓冲不超过 4 KiB）；对外输出的字节以及解码得到的字符串/载荷均独立拥有存储。Thrift 批编码使用独占借用缓冲，在同步转发完成或取消清理后归还；超大缓冲释放时直接丢弃。`sync.Pool` 可能在 GC 时清空缓存项，不构成进程级内存上限。HTTP 请求体保留独立分配的字节，因为 `net/http` 可能异步关闭请求体。
 
-Each router maintains immutable snapshots of at most 64 stable route identities, keyed by the encoded Endpoint/Instance/Session prefix. Hits reuse validated endpoint/instance/session strings and the configured reply topic; request ID and expiry are processed for every frame. ID gets independent storage because the dedup ring may retain it. Cache keys and values own their bytes, so receive buffers can be released after decoding. Misses publish a new snapshot; when capacity is reached a new generation starts. This bounds each published table, not all transient snapshots awaiting GC, and high identity churn may reduce hit rate.
+上述格式构成 v1 线协议。不支持 JSON 消息生产者，调用方、服务端与路由器须统一使用二进制编码器。
 
+## 规范路由与身份快照缓存
 
-### Borrowed reply views
+规范顺序的路由帧（字段 1–7 按写入顺序排列且无扩展字段）直接在原始字节上走受检游标读取；字段重排或带扩展字段的帧回退到完整 Thrift 解码器。两条路径执行一致的长度、类型、必填字段、端点与关联检查。
 
-`DecodeReplyEnvelopeView` accepts response envelopes only and validates their complete structural shape and required metadata. Canonical writer order is scanned directly over the input bytes without copying strings or payload; reordered/extended frames fall back to the full decoder. It retains the same binary version and size/type/duplicate/trailing-data checks.
+每个路由器按编码后的 `Endpoint`/`Instance`/`Session` 前缀维护最多 64 项不可变身份快照。命中时复用已校验的 `Endpoint`/`Instance`/`Session` 字符串及配置中的回复 topic；请求 `ID` 与 `Expires` 仍逐条读取和校验，`ID` 因需进入去重环而单独持有存储。缓存键值独立拥有字节，接收缓冲在解码后即可释放。未命中时发布新快照，容量满后开启新一代；该上限约束单份已发布表，不约束等待 GC 的短暂旧快照，高身份变更率会降低命中率。
 
-`ReplyEnvelopeView` exposes read-only byte slices for filtering. The original frame must remain alive and unchanged until the view is no longer used. `OwnedEnvelope` copies strings/payload and error state before handing results to asynchronous callers; it also separates payload ownership on the fallback path. Do not store borrowed views in pending maps or dedup rings.
+## 只读回复视图（Borrowed Reply Views）
 
-Kafka direct readers look up the session before materializing an envelope and skip owned decoding for other sessions or closed/old inboxes. Reply routers match routing metadata against the view, forward the original frame for remote delivery, and materialize only for local delivery. Target-side delivery also uses the view and materializes only for a live, nonduplicate inbox. Server request processing and its pre-handler validation are unchanged.
+`DecodeReplyEnvelopeView` 仅接受响应信封，并校验完整结构形状与必填元数据。规范写入顺序直接在输入字节上扫描，不复制字符串或载荷；重排或扩展帧回退到完整解码器。两条路径保留一致的版本、长度、类型、重复字段与尾随字节检查。
 
+`ReplyEnvelopeView` 暴露用于过滤的只读字节切片，原始帧在视图使用完毕前必须保持存活且不可修改。`OwnedEnvelope` 在将结果交给异步调用方前复制字符串、载荷与错误状态，并在回退路径上分离载荷所有权。不得将借用视图存入 pending 表或去重环。
 
-### Compact forwarded metadata
+Kafka 直读 reader 先按 session 查找本地收件箱，再决定是否物化 `OwnedEnvelope`，跳过其他 session 或已关闭收件箱的分配。回复路由器将路由元数据与视图比对，远程目标直接转发原始帧，仅本地交付时物化。目标端同样先走视图过滤，仅对存活且非重复的收件箱物化。服务端请求处理及 handler 前置校验保持不变。
 
-The Kafka routing header is still validated against the reply envelope before enqueueing. A forwarded batch carries only Instance, Expires and the original envelope bytes: the destination connection identifies Endpoint, and ID/Session/Topic/Partition are read from the validated envelope view. The receiver checks its process instance, expiry, configured reply topic/partition bounds, live inbox and dedup state. The dedup ID owns storage before callbacks execute, including raw callbacks that may modify their input.
+## 精简转发元数据
 
-Routing metadata retains the existing 768-byte budget, calculated from the omitted canonical route fields without rebuilding a header. Batch decoding validates the complete shape before delivering any item; instance/data slices are capacity-limited borrowed views. Single-message forwarding retains its full binary route header. This is the v1 batch format.
+Kafka 路由头在入队前仍与回复信封逐项比对。批转发条目仅携带 `Instance`、`Expires` 与原始信封字节：`Endpoint` 由目标连接确定，`ID`/`Session`/`Topic`/`Partition` 从已校验的信封视图中读取。接收端校验本进程实例、过期时间、回复 topic/分区范围、存活收件箱与去重状态；去重 `ID` 在回调执行前取得独立所有权（含可能修改输入的原始回调）。
+
+路由元数据继续遵守 768 字节预算，按省略的规范路由字段直接估算而不重建路由头。批解码在交付任何条目之前先校验完整结构，`Instance`/`Data` 切片为限制容量的借用视图。单条转发继续保留完整二进制路由头。以上即为 v1 批转发格式。
