@@ -32,19 +32,25 @@ go test -race ./... ./transport/memory/... ./transport/nats/... ./transport/kafk
 使用专用 Broker；Kafka 测试需要创建/删除独立前缀 topic 的权限，NATS 故障用例需要可执行的 nats-server：
 
 ```sh
-KAFKA_BROKERS=127.0.0.1:9092   go test -tags=integration -run '^TestKafka' -count=1 -timeout=600s ./examples/...
-NATS_URL=nats://127.0.0.1:4222 NATS_SERVER="$(command -v nats-server)"   go test -tags=integration -run '^TestNATS' -count=1 -timeout=300s ./examples/...
+KAFKA_BROKERS=127.0.0.1:9092 \
+  go test -tags=integration -run '^TestKafka' -count=1 -timeout=600s ./examples/...
+
+NATS_URL=nats://127.0.0.1:4222 NATS_SERVER="$(command -v nats-server)" \
+  go test -tags=integration -run '^TestNATS' -count=1 -timeout=300s ./examples/...
 ```
 
 取消合约在新 Kafka Broker 首轮可能遇到 producer ID 协调器尚未就绪。已有基线/候选都记录过该失败，第二轮通过不抹去首次失败；不要扩大超时、删断言或跳过用例来宣称全量通过。测试结果须标明 Broker 状态及实际版本。
 
 ## 网关路由回归
 
-生产协议选择由 `ReplyRouterOptions.ForwardProtocol` 显式设置，不读取压测环境变量。集成测试自身使用 REPLY_MODE 选择该字段，可分别验证 HTTP 与 Thrift 的 batch 0/32、扩容和实例重启：
+生产协议选择由 `ReplyRouterOptions.ForwardProtocol` 显式设置，不读取压测环境变量。集成测试自身使用 `REPLY_MODE` 选择该字段，可分别验证 HTTP 与 Thrift 的 batch 0/32、扩容和实例重启：
 
 ```sh
-KAFKA_BROKERS=127.0.0.1:9092 REPLY_MODE=http   go test -tags=integration -run '^TestKafkaRouterRoutingExpansionAndRestart$' -count=1 ./examples/kafka
-KAFKA_BROKERS=127.0.0.1:9092 REPLY_MODE=thrift   go test -tags=integration -run '^TestKafkaRouterRoutingExpansionAndRestart$' -count=1 ./examples/kafka
+KAFKA_BROKERS=127.0.0.1:9092 REPLY_MODE=http \
+  go test -tags=integration -run '^TestKafkaRouterRoutingExpansionAndRestart$' -count=1 ./examples/kafka
+
+KAFKA_BROKERS=127.0.0.1:9092 REPLY_MODE=thrift \
+  go test -tags=integration -run '^TestKafkaRouterRoutingExpansionAndRestart$' -count=1 ./examples/kafka
 ```
 
 ## 资源限额与联合并发扫描
@@ -52,7 +58,13 @@ KAFKA_BROKERS=127.0.0.1:9092 REPLY_MODE=thrift   go test -tags=integration -run 
 当前已测曲线和测量条件在 [性能图表](benchmarks/README.md)，容量解释在 [容量规划](KAFKA-CAPACITY.md)。下面命令本身不会创建 Broker 或设置 CPU/内存配额，应在相应容器限额下运行：
 
 ```sh
-KAFKA_BROKERS=kafka:9092 GOMAXPROCS=4 REPLY_MODE=thrift THRIFT_BATCH_SIZE=32   go test -tags=integration ./examples/kafka -run '^TestKafkaLoadCurve$' -count=1 -timeout=10m -args   -kafka-load-concurrency=256,512,768,1024,1280,1536,2048,3072   -kafka-load-duration=30s -kafka-load-trials=2 -kafka-load-mixed   -kafka-publish-workers=128 -kafka-server-workers=128 -kafka-reply-workers=128   -kafka-load-window=1024 -kafka-core-concurrency=128 -kafka-publish-buffers=1024   -kafka-max-in-flight=2048 -kafka-forward-batches=2 -kafka-load-resources
+KAFKA_BROKERS=kafka:9092 GOMAXPROCS=4 REPLY_MODE=thrift THRIFT_BATCH_SIZE=32 \
+  go test -tags=integration ./examples/kafka -run '^TestKafkaLoadCurve$' -count=1 -timeout=10m -args \
+  -kafka-load-concurrency=256,512,768,1024,1280,1536,2048,3072 \
+  -kafka-load-duration=30s -kafka-load-trials=2 -kafka-load-mixed \
+  -kafka-publish-workers=128 -kafka-server-workers=128 -kafka-reply-workers=128 \
+  -kafka-load-window=1024 -kafka-core-concurrency=128 -kafka-publish-buffers=1024 \
+  -kafka-max-in-flight=2048 -kafka-forward-batches=2 -kafka-load-resources
 ```
 
 此命令连续复用进程；图示曲线的各点使用独立进程与新 Broker，不能宣称两种运行顺序完全相同。固定默认 GC，不额外设置 GOGC/GOMEMLIMIT。REPLY_MODE=direct 选择独立直读对照；其他值走 HTTP 网关，thrift 走 Thrift 网关。

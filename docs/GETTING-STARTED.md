@@ -36,11 +36,11 @@ mkdir courier-hello
 cd courier-hello
 export GOWORK=off
 go mod init example.com/courier-hello
-go get github.com/nextpkg/courier@v1.0.0 github.com/nextpkg/courier/transport/memory@v1.0.0
+go get github.com/nextpkg/courier@v1.0.2 github.com/nextpkg/courier/transport/memory@v1.0.1
 mkdir -p idl gen
 ```
 
-本教程固定使用 `v1.0.0`，将 `go.mod`、`go.sum` 纳入业务项目版本控制以复现依赖。升级时通过 `go get <模块路径>@<目标版本>` 显式选择版本；需要验证主分支代码时可使用 `@main`，Go 会将解析后的版本记录在 `go.mod` 中。核心和各适配器可独立获取，例如 Kafka 适配器路径为 `github.com/nextpkg/courier/transport/kafka`。
+本教程固定使用核心 `v1.0.2` 与内存适配器 `v1.0.1`，将 `go.mod`、`go.sum` 纳入业务项目版本控制以复现依赖。升级时通过 `go get <模块路径>@<目标版本>` 显式选择版本；需要验证主分支代码时可使用 `@main`，Go 会将解析后的版本记录在 `go.mod` 中。核心和各适配器可独立获取，例如 Kafka 适配器路径为 `github.com/nextpkg/courier/transport/kafka`。
 
 `example.com/courier-hello` 是本教程的应用模块名，可替换为业务模块名，但必须同步修改下文的 `package_prefix` 和 `gen/hello` 导入路径；框架的 import 使用 `github.com/nextpkg/courier`。后续命令都在 `courier-hello` 中运行。
 
