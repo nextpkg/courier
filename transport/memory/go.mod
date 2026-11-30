@@ -1,6 +1,6 @@
 module github.com/nextpkg/courier/transport/memory
 
-go 1.26.0
+go 1.27.4
 
 require (
 	github.com/ThreeDotsLabs/watermill v1.5.3

@@ -1,6 +1,6 @@
 module github.com/nextpkg/courier/transport/kafka
 
-go 1.26.0
+go 1.27.4
 
 require (
 	github.com/nextpkg/courier v1.0.0

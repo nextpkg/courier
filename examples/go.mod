@@ -1,6 +1,6 @@
 module github.com/nextpkg/courier/examples
 
-go 1.26.0
+go 1.27.4
 
 require (
 	github.com/apache/thrift v0.25.0

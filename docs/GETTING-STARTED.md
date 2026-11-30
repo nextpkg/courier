@@ -2,7 +2,7 @@
 
 这个教程创建一个独立 Go 应用，调用自定义的 `Hello(name)` 方法，并输出 `Hello, Courier`。它使用内存传输，服务端和客户端在同一进程中运行，无需外部消息服务。
 
-需要 Go 1.26 或以上，以及 Apache Thrift **0.25.0** 编译器；运行仓库已有示例无需编译器，生成业务接口时需要。macOS 可通过 Homebrew 安装并核对版本：
+需要 Go 1.27.4 或以上，以及 Apache Thrift **0.25.0** 编译器；运行仓库已有示例无需编译器，生成业务接口时需要。macOS 可通过 Homebrew 安装并核对版本：
 
 ```sh
 brew install thrift
